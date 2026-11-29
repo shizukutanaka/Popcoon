@@ -104,4 +104,36 @@ class WatchlistBackupManagerTest : StringSpec({
         decoded.targetPrice.shouldBeNull()
         decoded.addedPrice shouldBe 0
     }
+
+    "findBackupImportProblem は正常な複数件で null を返す" {
+        val entries = listOf(
+            sample.toBackupEntry(),
+            sample.copy(productKey = "rakuten:shop:item-2", sku = "item-2").toBackupEntry(),
+        )
+        findBackupImportProblem(entries).shouldBeNull()
+    }
+
+    "findBackupImportProblem は blank productKey を blank_product_key として検出する" {
+        val entries = listOf(
+            sample.toBackupEntry().copy(productKey = " "),
+            sample.copy(productKey = "rakuten:shop:item-2", sku = "item-2").toBackupEntry(),
+        )
+        findBackupImportProblem(entries) shouldBe "blank_product_key"
+    }
+
+    "findBackupImportProblem は重複 productKey を duplicate_product_key として検出する" {
+        val entry = sample.toBackupEntry()
+        findBackupImportProblem(listOf(entry, entry)) shouldBe "duplicate_product_key"
+    }
+
+    "findBackupImportProblem は負の realPrice を negative_price として検出する" {
+        val entries = listOf(sample.toBackupEntry().copy(realPrice = -1))
+        findBackupImportProblem(entries) shouldBe "negative_price"
+    }
+
+    "findBackupImportProblem は負の targetPrice を negative_price として検出する" {
+        val entries = listOf(sample.toBackupEntry().copy(targetPrice = -1))
+        findBackupImportProblem(entries) shouldBe "negative_price"
+    }
+
 })
