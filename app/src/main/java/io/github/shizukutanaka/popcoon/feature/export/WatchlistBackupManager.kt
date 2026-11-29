@@ -80,6 +80,10 @@ class WatchlistBackupManager @Inject constructor(
     /**
      * ファイルピッカーで選択された URI からウォッチリストを復元する。
      * 失敗 (不正な JSON、読み込み不能等) しても既存データは一切変更しない。
+     *
+     * 入口検証では productKey が blank のエントリ、productKey の重複、負の価格
+     * (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice) を弾く。
+     * 検証は全件 upsert の前に行い、失敗時は DAO に一切触れず既存データを変更しない。
      */
     suspend fun import(context: Context, uri: Uri): ImportResult {
         val text = try {
@@ -98,6 +102,11 @@ class WatchlistBackupManager @Inject constructor(
         } catch (e: Exception) {
             PopcoonLogger.w(this, "ウォッチリスト復元: JSON 解析失敗 ${e.message}", e)
             return ImportResult.Failure("parse_error")
+        }
+
+        findBackupImportProblem(entries)?.let { reason ->
+            PopcoonLogger.w(this, "ウォッチリスト復元: バックアップ入力が不正 ($reason)")
+            return ImportResult.Failure(reason)
         }
 
         entries.forEach { watchlistDao.upsert(it.toWatchlistItem()) }
@@ -127,6 +136,24 @@ internal data class WatchlistBackupEntry(
     val tag: String? = null,
     val pendingPrice: Long? = null,
 )
+
+/**
+ * 復元前の入口検証。問題が無ければ null、あれば短い識別子の理由を返す。
+ * import() が upsert 前に呼び、失敗時は既存データを一切変更しない契約を守るために使う。
+ */
+internal fun findBackupImportProblem(entries: List<WatchlistBackupEntry>): String? {
+    if (entries.any { it.productKey.isBlank() }) return "blank_product_key"
+    if (entries.map { it.productKey }.toSet().size != entries.size) return "duplicate_product_key"
+    if (entries.any {
+            it.realPrice < 0 ||
+                it.listPrice < 0 ||
+                it.addedPrice < 0 ||
+                (it.targetPrice != null && it.targetPrice < 0) ||
+                (it.pendingPrice != null && it.pendingPrice < 0)
+        }
+    ) return "negative_price"
+    return null
+}
 
 internal fun WatchlistItem.toBackupEntry(): WatchlistBackupEntry = WatchlistBackupEntry(
     productKey = productKey,
