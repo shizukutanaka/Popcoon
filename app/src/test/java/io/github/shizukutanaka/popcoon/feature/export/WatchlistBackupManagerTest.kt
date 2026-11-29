@@ -31,6 +31,7 @@ class WatchlistBackupManagerTest : StringSpec({
         stockAlertEnabled = true,
         previousInStock = true,
         tag = "ガジェット",
+        pendingPrice = 3500L,
     )
 
     "toBackupEntry → toWatchlistItem は主要フィールドを保持する (previousInStock を除く)" {
@@ -40,6 +41,10 @@ class WatchlistBackupManagerTest : StringSpec({
 
     "tag (フォルダ分類) もバックアップ・復元される" {
         sample.toBackupEntry().toWatchlistItem().tag shouldBe "ガジェット"
+    }
+
+    "pendingPrice (価格アラート保留観測値) もバックアップ・復元される" {
+        sample.toBackupEntry().toWatchlistItem().pendingPrice shouldBe 3500L
     }
 
     "旧バックアップ (tag 列が無い) は tag=null として復元される (前方互換性)" {
@@ -53,6 +58,15 @@ class WatchlistBackupManagerTest : StringSpec({
 
     "previousInStock (内部同期状態) は意図的にバックアップに含まれない" {
         sample.toBackupEntry().toWatchlistItem().previousInStock.shouldBeNull()
+    }
+
+    "旧バックアップ (pendingPrice 列が無い) は pendingPrice=null として復元される (前方互換性)" {
+        val minimalJson = """
+            {"productKey":"amazon:OLD","sku":"OLD","title":"旧商品","platform":"amazon",
+             "realPrice":1000,"listPrice":1500,"url":"https://example.com"}
+        """.trimIndent()
+        val decoded = json.decodeFromString(WatchlistBackupEntry.serializer(), minimalJson)
+        decoded.pendingPrice.shouldBeNull()
     }
 
     "JSON エンコード→デコードで WatchlistBackupEntry は往復で等価" {

@@ -107,7 +107,8 @@ class WatchlistBackupManager @Inject constructor(
 
 /**
  * バックアップ専用のシリアライズ可能 DTO。`WatchlistItem` の Room アノテーションと分離する。
- * `previousInStock` (内部同期状態) は意図的に含めない — 復元後は次回同期で自然に再構築される。
+ * `pendingPrice` はアラート誤発火防止の観測状態であり、完全復元のため含める。
+ * 一方 `previousInStock` (内部同期状態) のみ意図的に含めない — 復元後は次回同期で自然に再構築される。
  */
 @Serializable
 internal data class WatchlistBackupEntry(
@@ -124,6 +125,7 @@ internal data class WatchlistBackupEntry(
     val addedPrice: Long = 0,
     val stockAlertEnabled: Boolean = false,
     val tag: String? = null,
+    val pendingPrice: Long? = null,
 )
 
 internal fun WatchlistItem.toBackupEntry(): WatchlistBackupEntry = WatchlistBackupEntry(
@@ -140,6 +142,7 @@ internal fun WatchlistItem.toBackupEntry(): WatchlistBackupEntry = WatchlistBack
     addedPrice = addedPrice,
     stockAlertEnabled = stockAlertEnabled,
     tag = tag,
+    pendingPrice = pendingPrice,
 )
 
 internal fun WatchlistBackupEntry.toWatchlistItem(): WatchlistItem = WatchlistItem(
@@ -157,4 +160,5 @@ internal fun WatchlistBackupEntry.toWatchlistItem(): WatchlistItem = WatchlistIt
     stockAlertEnabled = stockAlertEnabled,
     previousInStock = null,
     tag = tag,
+    pendingPrice = pendingPrice,
 )
