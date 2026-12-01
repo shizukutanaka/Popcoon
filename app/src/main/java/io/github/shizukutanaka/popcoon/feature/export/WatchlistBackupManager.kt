@@ -13,9 +13,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+
+// 1件数百バイトのバックアップが多数あっても余裕を持たせつつ、端末メモリの枯渇を防ぐ上限。
+internal const val MAX_BACKUP_BYTES: Int = 10 * 1024 * 1024
 
 /**
  * ウォッチリストのバックアップ/復元 (JSON、全ユーザー無料)。
@@ -86,14 +90,17 @@ class WatchlistBackupManager @Inject constructor(
      * 検証は全件 upsert の前に行い、失敗時は DAO に一切触れず既存データを変更しない。
      */
     suspend fun import(context: Context, uri: Uri): ImportResult {
-        val text = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        val bytes = try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return ImportResult.Failure("file_read_error")
+            input.use { readBackupBytes(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             PopcoonLogger.w(this, "ウォッチリスト復元: ファイル読み込み失敗 ${e.message}", e)
-            null
-        } ?: return ImportResult.Failure("file_read_error")
+            return ImportResult.Failure("file_read_error")
+        } ?: return ImportResult.Failure("file_too_large")
+        val text = bytes.toString(Charsets.UTF_8)
 
         val entries = try {
             json.decodeFromString(ListSerializer(WatchlistBackupEntry.serializer()), text)
@@ -112,6 +119,18 @@ class WatchlistBackupManager @Inject constructor(
         entries.forEach { watchlistDao.upsert(it.toWatchlistItem()) }
         return ImportResult.Success(entries.size)
     }
+}
+
+internal fun readBackupBytes(input: java.io.InputStream, maxBytes: Int = MAX_BACKUP_BYTES): ByteArray? {
+    val buffer = ByteArray(8 * 1024)
+    val output = ByteArrayOutputStream()
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (read > maxBytes - output.size()) return null
+        output.write(buffer, 0, read)
+    }
+    return output.toByteArray()
 }
 
 /**

@@ -3,9 +3,11 @@ package io.github.shizukutanaka.popcoon.feature.export
 import io.github.shizukutanaka.popcoon.data.db.WatchlistItem
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayInputStream
 
 /**
  * WatchlistBackupManager の純粋な変換ロジックのテスト。
@@ -134,6 +136,31 @@ class WatchlistBackupManagerTest : StringSpec({
     "findBackupImportProblem は負の targetPrice を negative_price として検出する" {
         val entries = listOf(sample.toBackupEntry().copy(targetPrice = -1))
         findBackupImportProblem(entries) shouldBe "negative_price"
+    }
+
+    "readBackupBytes は通常サイズを内容どおり返す" {
+        val payload = "backup-json".toByteArray(Charsets.UTF_8)
+        val result = readBackupBytes(ByteArrayInputStream(payload), maxBytes = payload.size + 1)
+            .shouldNotBeNull()
+        result.toList() shouldBe payload.toList()
+    }
+
+    "readBackupBytes は上限ちょうどを受理する" {
+        val payload = ByteArray(8) { it.toByte() }
+        val result = readBackupBytes(ByteArrayInputStream(payload), maxBytes = payload.size)
+            .shouldNotBeNull()
+        result.toList() shouldBe payload.toList()
+    }
+
+    "readBackupBytes は上限を1バイト超過すると null を返す" {
+        val payload = ByteArray(9)
+        readBackupBytes(ByteArrayInputStream(payload), maxBytes = 8).shouldBeNull()
+    }
+
+    "readBackupBytes は空ストリームを空配列として返す" {
+        readBackupBytes(ByteArrayInputStream(ByteArray(0)), maxBytes = 1)
+            .shouldNotBeNull()
+            .size shouldBe 0
     }
 
 })
