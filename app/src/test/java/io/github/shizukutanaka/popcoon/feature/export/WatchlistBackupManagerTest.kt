@@ -115,6 +115,20 @@ class WatchlistBackupManagerTest : StringSpec({
         findBackupImportProblem(entries).shouldBeNull()
     }
 
+    "findBackupImportProblem はちょうど MAX_BACKUP_ENTRIES 件なら null を返す" {
+        val entries = (1..MAX_BACKUP_ENTRIES).map { index ->
+            sample.toBackupEntry().copy(productKey = "entry:$index")
+        }
+        findBackupImportProblem(entries).shouldBeNull()
+    }
+
+    "findBackupImportProblem は MAX_BACKUP_ENTRIES + 1 件を too_many_entries として検出する" {
+        val entries = (1..(MAX_BACKUP_ENTRIES + 1)).map { index ->
+            sample.toBackupEntry().copy(productKey = "entry:$index")
+        }
+        findBackupImportProblem(entries) shouldBe "too_many_entries"
+    }
+
     "findBackupImportProblem は blank productKey を blank_product_key として検出する" {
         val entries = listOf(
             sample.toBackupEntry().copy(productKey = " "),

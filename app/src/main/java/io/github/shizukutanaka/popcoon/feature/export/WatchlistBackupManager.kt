@@ -21,6 +21,10 @@ import javax.inject.Singleton
 // 1件数百バイトのバックアップが多数あっても余裕を持たせつつ、端末メモリの枯渇を防ぐ上限。
 internal const val MAX_BACKUP_BYTES: Int = 10 * 1024 * 1024
 
+// 1件の最小 JSON は約106バイトで、10MB のファイル上限だけでは約9.9万件まで入る。
+// 件数上限が無いと復元が無制限に upsert を繰り返すため、正当なウォッチリストに十分な余裕を持たせた上限を置く。
+internal const val MAX_BACKUP_ENTRIES: Int = 10_000
+
 /**
  * ウォッチリストのバックアップ/復元 (JSON、全ユーザー無料)。
  *
@@ -85,7 +89,7 @@ class WatchlistBackupManager @Inject constructor(
      * ファイルピッカーで選択された URI からウォッチリストを復元する。
      * 失敗 (不正な JSON、読み込み不能等) しても既存データは一切変更しない。
      *
-     * 入口検証では productKey が blank のエントリ、productKey の重複、負の価格
+     * 入口検証では件数上限超過、productKey が blank のエントリ、productKey の重複、負の価格
      * (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice) を弾く。
      * 検証は全件 upsert の前に行い、失敗時は DAO に一切触れず既存データを変更しない。
      */
@@ -161,6 +165,7 @@ internal data class WatchlistBackupEntry(
  * import() が upsert 前に呼び、失敗時は既存データを一切変更しない契約を守るために使う。
  */
 internal fun findBackupImportProblem(entries: List<WatchlistBackupEntry>): String? {
+    if (entries.size > MAX_BACKUP_ENTRIES) return "too_many_entries"
     if (entries.any { it.productKey.isBlank() }) return "blank_product_key"
     if (entries.map { it.productKey }.toSet().size != entries.size) return "duplicate_product_key"
     if (entries.any {
