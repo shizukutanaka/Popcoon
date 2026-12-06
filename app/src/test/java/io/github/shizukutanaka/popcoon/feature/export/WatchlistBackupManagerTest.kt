@@ -152,6 +152,21 @@ class WatchlistBackupManagerTest : StringSpec({
         findBackupImportProblem(entries) shouldBe "negative_price"
     }
 
+    "findBackupImportProblem は負の addedAt を negative_added_at として検出する" {
+        val entries = listOf(sample.toBackupEntry().copy(addedAt = -1))
+        findBackupImportProblem(entries) shouldBe "negative_added_at"
+    }
+
+    "findBackupImportProblem は addedAt=0 を受理する" {
+        val entries = listOf(sample.toBackupEntry().copy(addedAt = 0))
+        findBackupImportProblem(entries).shouldBeNull()
+    }
+
+    "findBackupImportProblem は正の addedAt を受理する" {
+        val entries = listOf(sample.toBackupEntry().copy(addedAt = 1_700_000_000_000L))
+        findBackupImportProblem(entries).shouldBeNull()
+    }
+
     "readBackupBytes は通常サイズを内容どおり返す" {
         val payload = "backup-json".toByteArray(Charsets.UTF_8)
         val result = readBackupBytes(ByteArrayInputStream(payload), maxBytes = payload.size + 1)

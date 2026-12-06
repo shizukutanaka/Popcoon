@@ -90,7 +90,7 @@ class WatchlistBackupManager @Inject constructor(
      * 失敗 (不正な JSON、読み込み不能等) しても既存データは一切変更しない。
      *
      * 入口検証では件数上限超過、productKey が blank のエントリ、productKey の重複、負の価格
-     * (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice) を弾く。
+     * (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice)、負の addedAt を弾く。
      * 検証は全件 upsert の前に行い、失敗時は DAO に一切触れず既存データを変更しない。
      */
     suspend fun import(context: Context, uri: Uri): ImportResult {
@@ -176,6 +176,7 @@ internal fun findBackupImportProblem(entries: List<WatchlistBackupEntry>): Strin
                 (it.pendingPrice != null && it.pendingPrice < 0)
         }
     ) return "negative_price"
+    if (entries.any { it.addedAt < 0 }) return "negative_added_at"
     return null
 }
 
