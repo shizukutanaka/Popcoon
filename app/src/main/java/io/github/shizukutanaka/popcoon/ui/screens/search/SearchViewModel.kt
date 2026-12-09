@@ -97,16 +97,18 @@ class SearchViewModel @Inject constructor(
     private var searchJob: Job? = null
 
     init {
-        // バーコードスキャン結果受け取り
-        savedStateHandle.get<String>("barcode_query")?.let { barcodeQuery ->
-            if (barcodeQuery.isNotBlank()) {
-                currentQuery.value = barcodeQuery
-                queryFlow.value = barcodeQuery
-                savedStateHandle.remove<String>("barcode_query")
+        // 外部からの検索クエリ注入 (バーコードスキャン結果・検索ディープリンクの q)。
+        // 注入元は savedStateHandle["injected_query"] に書く (PopcoonNavGraph /
+        // PopcoonApp)。init で一度だけ拾い、拾ったら消す (再生成時の二重発火防止)。
+        savedStateHandle.get<String>("injected_query")?.let { injectedQuery ->
+            if (injectedQuery.isNotBlank()) {
+                currentQuery.value = injectedQuery
+                queryFlow.value = injectedQuery
+                savedStateHandle.remove<String>("injected_query")
             }
         }
 
-        // プロセス再起動での復元 (バーコード結果が優先、上のブロックで queryFlow 済みなら二重発火しない)
+        // プロセス再起動での復元 (注入クエリが優先、上のブロックで queryFlow 済みなら二重発火しない)
         if (queryFlow.value.isBlank() && currentQuery.value.isNotBlank()) {
             queryFlow.value = currentQuery.value
         }

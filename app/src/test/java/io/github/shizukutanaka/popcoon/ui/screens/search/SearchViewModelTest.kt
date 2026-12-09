@@ -32,7 +32,7 @@ private fun makeViewModel(
     watchlistDao: FakeWatchlistDao = FakeWatchlistDao(),
 ): SearchViewModel {
     val state = SavedStateHandle(
-        buildMap { barcodeQuery?.let { put("barcode_query", it) } }
+        buildMap { barcodeQuery?.let { put("injected_query", it) } }
     )
     return SearchViewModel(repo, historyDao, state, prefs, watchlistDao)
 }
@@ -123,14 +123,14 @@ class SearchViewModelTest : StringSpec({
         }
     }
 
-    "barcode_query が SavedStateHandle から注入される" {
+    "injected_query が SavedStateHandle から注入される" {
         runTest(testDispatcher) {
             val vm = makeViewModel(barcodeQuery = "4901681528707")
             vm.currentQuery.value shouldBe "4901681528707"
         }
     }
 
-    "barcode_query 注入後に検索が自動実行される" {
+    "injected_query 注入後に検索が自動実行される" {
         runTest(testDispatcher) {
             val repo = FakeRepository(products = listOf(
                 Product("B1", "JAN商品", Platform.AMAZON, 2000, 3000),
