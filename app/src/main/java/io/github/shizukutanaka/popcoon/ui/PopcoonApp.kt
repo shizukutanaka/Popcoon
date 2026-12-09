@@ -138,8 +138,20 @@ private fun MainWithTabs(intentEvent: IntentEvent) {
                 }
             }
             is IntentEvent.StartSearch -> {
-                navController.navigate(Tab.SEARCH.route) {
-                    launchSingleTop = true
+                if (intentEvent.query.isBlank()) {
+                    navController.navigate(Tab.SEARCH.route) {
+                        launchSingleTop = true
+                    }
+                } else {
+                    // ディープリンクの q を検索に渡す。バーコード経路 (PopcoonNavGraph) と
+                    // 同じ受け渡し: 検索デスティネーションを作り直し、savedStateHandle 経由で
+                    // 注入して SearchViewModel の init に拾わせる。以前は query を黙って捨て、
+                    // 検索タブを開くだけだった (ディープリンクの q が検索に反映されなかった)。
+                    navController.navigate(Tab.SEARCH.route) {
+                        popUpTo(Tab.SEARCH.route) { inclusive = true }
+                    }
+                    navController.getBackStackEntry(Tab.SEARCH.route)
+                        .savedStateHandle["injected_query"] = intentEvent.query
                 }
             }
             IntentEvent.OpenBarcode ->

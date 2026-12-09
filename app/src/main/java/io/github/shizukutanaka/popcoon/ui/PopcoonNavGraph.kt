@@ -98,7 +98,7 @@ fun PopcoonNavGraph(
                         popUpTo(Tab.SEARCH.route) { inclusive = true }
                     }
                     navController.getBackStackEntry(Tab.SEARCH.route)
-                        .savedStateHandle["barcode_query"] = query
+                        .savedStateHandle["injected_query"] = query
                 },
                 onProductResult = { key ->
                     navController.navigate("detail/$key") {
