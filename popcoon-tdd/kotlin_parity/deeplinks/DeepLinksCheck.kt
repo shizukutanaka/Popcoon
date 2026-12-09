@@ -15,17 +15,35 @@ fun main() {
     }
 
     // ラウンドトリップ: product(key) を productKeyOrNull で戻すと元のキーに一致する。
+    // 受け入れ文法 (platform:sku 両側非空 + 遷移で壊れる文字なし) を満たすキーのみが対象。
     val keys = listOf(
         "amazon:B0TEST001",
         "rakuten:shop:item-123",     // コロンを含む複合キー
-        "yahoo:store/itemcode",      // スラッシュを含む
         "amazon:あいう",              // 日本語
-        "",                           // 空キー (プレフィックスのみ)
     )
     for (k in keys) {
         val uri = DeepLinks.product(k)
         check("roundtrip[$k]", DeepLinks.productKeyOrNull(uri) == k)
         check("prefix[$k]", uri.startsWith(DeepLinks.PRODUCT_PREFIX))
+    }
+
+    // 受け入れ文法を満たさないキーは consumer が null を返す (入口検証)。
+    // '/' を含むキーは生成文字列としては作れても、遷移先ルート "detail/{productKey}"
+    // (単一パスセグメント) に一致せず navigate() が例外になるため、商品リンクとして
+    // 受け入れない。空キーも同様 (引数を供給できない)。
+    val rejectedKeys = listOf(
+        "yahoo:store/itemcode",      // スラッシュを含む
+        "",                          // 空キー (プレフィックスのみ)
+        "foobar",                    // ':' 無し
+        ":B0TEST001",                // platform 空
+        "amazon:",                   // sku 空
+        "amazon:B0 TEST",            // 空白を含む
+        "amazon:B0TEST001?ref=x",    // '?' を含む (URI 解釈で切り詰められる)
+        "amazon:B0TEST001#frag",     // '#' を含む
+        "amazon:B0%20TEST",          // '%' を含む (URI 復号で化ける)
+    )
+    for (k in rejectedKeys) {
+        check("rejected[$k]", DeepLinks.productKeyOrNull(DeepLinks.product(k)) == null)
     }
 
     // 生成形式が従来契約 (popcoon://product/{key}) と一致 (NotificationLogicTest と同値)。
