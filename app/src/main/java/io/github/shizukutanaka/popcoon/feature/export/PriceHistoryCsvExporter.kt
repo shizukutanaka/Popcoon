@@ -110,13 +110,21 @@ class PriceHistoryCsvExporter @Inject constructor(
 /** 表計算ソフトで数式として解釈され得る先頭文字。 */
 internal const val CSV_FORMULA_TRIGGERS = "=+-@\t\r"
 
+/** 表計算ソフトが数式解釈の前に読み飛ばし得る先頭の空白類。 */
+private const val CSV_LEADING_WHITESPACE = " \t\n\r"
+
 /**
  * CSV フィールドを RFC 4180 準拠でエスケープし、数式インジェクションも防ぐ。
  * internal にしてテストから直接呼べるようにする。
  */
 internal fun String.csvEscape(): String {
-    // CSV インジェクション対策 (1): 数式起動文字で始まるフィールドは ' を前置
-    val guarded = if (isNotEmpty() && first() in CSV_FORMULA_TRIGGERS) "'$this" else this
+    // CSV インジェクション対策 (1): 数式起動文字で始まるフィールドは ' を前置。
+    // 先頭の空白類は表計算ソフトに読み飛ばされ得るため、その直後の文字も判定する。
+    val startsWithTrigger = isNotEmpty() && first() in CSV_FORMULA_TRIGGERS
+    val firstAfterLeadingWhitespace = dropWhile { it in CSV_LEADING_WHITESPACE }.firstOrNull()
+    val startsWithTriggerAfterWhitespace =
+        firstAfterLeadingWhitespace != null && firstAfterLeadingWhitespace in CSV_FORMULA_TRIGGERS
+    val guarded = if (startsWithTrigger || startsWithTriggerAfterWhitespace) "'$this" else this
     // CSV インジェクション対策 (2): ダブルクォートをエスケープしてフィールドをクォート
     val escaped = guarded.replace("\"", "\"\"")
     return "\"$escaped\""
