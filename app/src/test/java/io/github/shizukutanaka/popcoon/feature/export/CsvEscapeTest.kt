@@ -65,4 +65,24 @@ class CsvEscapeTest : StringSpec({
         "テスト商品".csvEscape() shouldBe "\"テスト商品\""
         "amazon:B0X".csvEscape() shouldBe "\"amazon:B0X\""
     }
+
+    "先頭空白の後ろの = も ' を前置" {
+        " =HYPERLINK(\"evil\")".csvEscape() shouldBe "\"' =HYPERLINK(\"\"evil\"\")\""
+    }
+
+    "複数の先頭空白の後ろの + も ' を前置" {
+        "  +SUM(A1:A9)".csvEscape() shouldBe "\"'  +SUM(A1:A9)\""
+    }
+
+    "先頭改行の後ろの = も ' を前置" {
+        "\n=cmd".csvEscape() shouldBe "\"'\n=cmd\""
+    }
+
+    "先頭空白の後ろが通常文字なら前置しない" {
+        " 商品名".csvEscape() shouldBe "\" 商品名\""
+    }
+
+    "空白のみのフィールドは従来どおり前置しない" {
+        " ".csvEscape() shouldBe "\" \""
+    }
 })
