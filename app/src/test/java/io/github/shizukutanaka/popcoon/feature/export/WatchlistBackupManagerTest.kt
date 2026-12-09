@@ -167,6 +167,43 @@ class WatchlistBackupManagerTest : StringSpec({
         findBackupImportProblem(entries).shouldBeNull()
     }
 
+    "findBackupImportProblem は未来の addedAt も拒否しない (クランプ側で処理する)" {
+        val entries = listOf(sample.toBackupEntry().copy(addedAt = Long.MAX_VALUE))
+        findBackupImportProblem(entries).shouldBeNull()
+    }
+
+    "clampFutureAddedAt は未来の addedAt を nowMillis に寄せる" {
+        val now = 1_700_000_000_000L
+        val entries = listOf(sample.toBackupEntry().copy(addedAt = now + 86_400_000L))
+        clampFutureAddedAt(entries, now).single().addedAt shouldBe now
+    }
+
+    "clampFutureAddedAt は Long.MAX_VALUE の addedAt も nowMillis に寄せる" {
+        val now = 1_700_000_000_000L
+        val entries = listOf(sample.toBackupEntry().copy(addedAt = Long.MAX_VALUE))
+        clampFutureAddedAt(entries, now).single().addedAt shouldBe now
+    }
+
+    "clampFutureAddedAt は過去とちょうど現在ちょうどの addedAt を変えない" {
+        val now = 1_700_000_000_000L
+        val past = sample.toBackupEntry().copy(productKey = "k-past", addedAt = now - 1)
+        val exact = sample.toBackupEntry().copy(productKey = "k-exact", addedAt = now)
+        clampFutureAddedAt(listOf(past, exact), now) shouldBe listOf(past, exact)
+    }
+
+    "clampFutureAddedAt は混在リストで未来のエントリだけを寄せ、他のフィールドを変えない" {
+        val now = 1_700_000_000_000L
+        val past = sample.toBackupEntry().copy(productKey = "k-past", addedAt = now - 1000)
+        val future = sample.toBackupEntry().copy(productKey = "k-future", addedAt = now + 1000)
+        val clamped = clampFutureAddedAt(listOf(past, future), now)
+        clamped[0] shouldBe past
+        clamped[1] shouldBe future.copy(addedAt = now)
+    }
+
+    "clampFutureAddedAt は空リストを空のまま返す" {
+        clampFutureAddedAt(emptyList(), 1_700_000_000_000L) shouldBe emptyList()
+    }
+
     "readBackupBytes は通常サイズを内容どおり返す" {
         val payload = "backup-json".toByteArray(Charsets.UTF_8)
         val result = readBackupBytes(ByteArrayInputStream(payload), maxBytes = payload.size + 1)

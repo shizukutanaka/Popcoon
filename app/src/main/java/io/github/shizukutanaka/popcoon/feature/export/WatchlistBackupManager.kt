@@ -92,6 +92,12 @@ class WatchlistBackupManager @Inject constructor(
      * 入口検証では件数上限超過、productKey が blank のエントリ、productKey の重複、負の価格
      * (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice)、負の addedAt を弾く。
      * 検証は全件 upsert の前に行い、失敗時は DAO に一切触れず既存データを変更しない。
+     *
+     * 未来の addedAt は検証では弾かず、upsert 前に復元時刻へクランプする (clampFutureAddedAt)。
+     * 端末の時計が進んだ状態で追加・バックアップされた正当な値があり得るため、未来値だけで
+     * バックアップ全体を復元不能にはしない。一方、細工された巨大な未来値 (西暦9999年等) を
+     * そのまま取り込むと、そのアイテムが追加日降順の先頭に固定され続け本来の並びが
+     * 恒久的に歪むため、害の部分だけを無効化する。
      */
     suspend fun import(context: Context, uri: Uri): ImportResult {
         val bytes = try {
@@ -120,7 +126,8 @@ class WatchlistBackupManager @Inject constructor(
             return ImportResult.Failure(reason)
         }
 
-        entries.forEach { watchlistDao.upsert(it.toWatchlistItem()) }
+        val normalized = clampFutureAddedAt(entries, System.currentTimeMillis())
+        normalized.forEach { watchlistDao.upsert(it.toWatchlistItem()) }
         return ImportResult.Success(entries.size)
     }
 }
@@ -179,6 +186,23 @@ internal fun findBackupImportProblem(entries: List<WatchlistBackupEntry>): Strin
     if (entries.any { it.addedAt < 0 }) return "negative_added_at"
     return null
 }
+
+/**
+ * 未来の addedAt を [nowMillis] に寄せる (クランプ)。過去および現在ちょうどの値はそのまま。
+ *
+ * addedAt の消費側は並び順のみ (DAO の ORDER BY addedAt DESC と WatchlistSort の全モードで
+ * 降順キー/タイブレーク) で、日付表示や期限判定には使われない。未来値をそのまま取り込むと
+ * そのアイテムが「最も新しい」として先頭に居座り続け、後から正当に追加したアイテムが
+ * 一切上に来られなくなる。かといって未来値でバックアップ全体を拒否すると、時計が進んだ
+ * 端末で作られた正当なバックアップまで復元できなくなる (端末間同期は無く、バックアップは
+ * ファイル受け渡しのみ)。そこで拒否ではなくクランプとし、未来だったアイテムは
+ * 「復元時点で最も新しい」という、時計ずれケースの実態に概ね合う位置に置く。
+ */
+internal fun clampFutureAddedAt(
+    entries: List<WatchlistBackupEntry>,
+    nowMillis: Long,
+): List<WatchlistBackupEntry> =
+    entries.map { if (it.addedAt > nowMillis) it.copy(addedAt = nowMillis) else it }
 
 internal fun WatchlistItem.toBackupEntry(): WatchlistBackupEntry = WatchlistBackupEntry(
     productKey = productKey,
