@@ -97,6 +97,14 @@ fun main() {
     check("extractQuantity 24本", 24, ProductMatcher.extractQuantity("コカコーラ 500ml 24本"))
     check("extractQuantity ambiguous -> null", null,
         ProductMatcher.extractQuantity("2個セット 合計4個"))
+    // 桁あふれ数量: 10桁以上の数字+助数詞は toInt() 例外で検索全体を落としていた (P-13)。
+    // Int 範囲外は「数量なし (中立)」として読み飛ばす。
+    check("extractQuantity overflow -> null", null,
+        ProductMatcher.extractQuantity("まとめ買い 9999999999個"))
+    check("extractQuantity JAN-like digits -> null", null,
+        ProductMatcher.extractQuantity("4901234567890個セット"))
+    check("extractQuantity overflow ignored, valid wins", 2,
+        ProductMatcher.extractQuantity("2個セット 合計9999999999個"))
     check("extractColor katakana", "BLUE",
         ProductMatcher.extractColor("Apple iPhone 15 128GB ブルー SIMフリー"))
     check("extractColor ブルーレイ is not a color", null,

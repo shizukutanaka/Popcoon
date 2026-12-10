@@ -124,4 +124,24 @@ class FallbackScraperRegexTest : StringSpec({
     "クエリ文字列付き末尾スラッシュ URL でも sku を正しく抽出する" {
         scraper.skuFromUrl("https://item.rakuten.co.jp/shop123/itemcode456/?query=1") shouldBe "itemcode456"
     }
+
+    // ── parseJsonLdPrice: 商品ページ (無検証の外部データ) の価格変換 ──
+    // 負数が素通しすると負の価格の Product ができ、ウォッチリスト経由で
+    // バックアップに書き出されると復元側の検証で自分のバックアップ全体が
+    // 復元不能になる。巨大数は Long 飽和 → totalPrice オーバーフロー (P-13)。
+    "価格変換: 通常価格は従来どおり (カンマ除去・小数切り捨て)" {
+        parseJsonLdPrice("1980") shouldBe 1980L
+        parseJsonLdPrice("1,980") shouldBe 1980L
+        parseJsonLdPrice("38.99") shouldBe 38L
+        parseJsonLdPrice("0") shouldBe 0L
+    }
+
+    "価格変換: 負数・巨大数・非数は価格不明 (0) に倒す" {
+        parseJsonLdPrice("-500") shouldBe 0L
+        parseJsonLdPrice("99999999999999999999999999") shouldBe 0L
+        parseJsonLdPrice("Infinity") shouldBe 0L
+        parseJsonLdPrice("NaN") shouldBe 0L
+        parseJsonLdPrice("abc") shouldBe 0L
+        parseJsonLdPrice(null) shouldBe 0L
+    }
 })

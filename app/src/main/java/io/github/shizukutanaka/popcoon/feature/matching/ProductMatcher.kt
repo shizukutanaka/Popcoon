@@ -182,8 +182,12 @@ object ProductMatcher {
      */
     internal fun extractQuantity(title: String): Int? {
         val normalized = nfkc(title)
+        // toIntOrNull: タイトルは出品者が書く外部データで、JAN 等の10桁以上の数字が
+        // 助数詞の前に来ると toInt() が NumberFormatException を投げ、類似度計算ごと
+        // 検索結果全体が落ちる (P-13)。Int 範囲外の「数量」は現実の個数ではないため
+        // 読み飛ばす (BundlePackDetector の toIntOrNull 方針と同じ)。
         val counts = QUANTITY_REGEX.findAll(normalized)
-            .map { it.groupValues[1].toInt() }
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
             .toSet()
         return counts.singleOrNull()
     }
