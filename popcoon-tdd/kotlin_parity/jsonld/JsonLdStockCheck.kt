@@ -139,7 +139,28 @@ fun main() {
     // 単一文字列 brand は string 抽出の領分
     check(extractJsonLdString("""{"brand":"Sony"}""", "brand") == "Sony") { "string brand -> Sony" }
 
+    // ── parseJsonLdPrice: 無検証の外部データ (商品ページ) の価格変換 ──────
+    // 負数・巨大数を素通しすると負の価格 / totalPrice オーバーフローになる (P-13)。
+    // 価格としてあり得ない値は価格不明 (0)。通常価格の変換は従来どおり。
+    val priceCases = listOf(
+        "1980" to 1980L, "1,980" to 1980L, "38.99" to 38L, "0" to 0L,
+        "-500" to 0L, "-0.5" to 0L, "99999999999999999999999999" to 0L,
+        "Infinity" to 0L, "NaN" to 0L, "abc" to 0L, "" to 0L,
+        "1000000000000000" to 1000000000000000L, // 上限ちょうど (1e15) は受理
+        "1000000000000001" to 0L,               // 上限超過は価格不明
+    )
+    for ((raw, exp) in priceCases) {
+        val got = parseJsonLdPrice(raw)
+        check(got == exp) { "parseJsonLdPrice($raw) = $got, expected $exp" }
+    }
+    check(parseJsonLdPrice(null) == 0L) { "parseJsonLdPrice(null) = 0" }
+    // End-to-end: JSON-LD の負価格 -> 抽出 -> 0 (価格不明)
+    check(parseJsonLdPrice(extractJsonLdString("""{"price":"-500"}""", "price")) == 0L) {
+        "JSON-LD negative price -> 0"
+    }
+
     println("JSON-LD STOCK: all assertions passed")
+    println("JSON-LD PRICE: all assertions passed")
     println("ORIGIN COUNTRY: all assertions passed")
     println("GTIN/JAN: all assertions passed")
     println("AMAZON AVAILABILITY: all assertions passed")

@@ -83,6 +83,29 @@ internal fun extractJsonLdObjectField(json: String, outerKey: String, innerKey: 
     return pattern.find(json)?.groupValues?.get(1)
 }
 
+/** JSON-LD 価格として受理する上限 (円)。実在の商品価格を桁違いに上回り、かつ Long の加減算 (Product.totalPrice) が溢れない範囲。 */
+private const val MAX_JSON_LD_PRICE: Double = 1e15
+
+/**
+ * JSON-LD から抽出した価格文字列を Product の価格 (Long, 円) へ変換する純関数。
+ *
+ * 抽出元は任意の商品ページ = **無検証の外部データ**であり、変換を素通しすると:
+ *  - 負数 ("-500") が負の価格として Product に入り、ウォッチリスト経由でバックアップに
+ *    書き出されると、復元側の入口検証 (負の価格を拒否) で**自分のバックアップ全体が
+ *    復元不能**になる。
+ *  - 巨大数 (26桁等) は Double→Long 変換で Long.MAX_VALUE に飽和し、totalPrice の
+ *    加減算がオーバーフローして負値に化ける。
+ *
+ * そのため「価格としてあり得ない値」は価格不明 (0) に倒す。0 は従来から解釈不能時の
+ * 既定値であり、Product.isInStock=false として無害に扱われる。
+ * 解釈可能な通常価格の変換 (カンマ除去・小数切り捨て) は従来どおり。
+ */
+internal fun parseJsonLdPrice(raw: String?): Long {
+    val d = raw?.replace(",", "")?.toDoubleOrNull() ?: return 0L
+    if (d.isNaN() || d < 0.0 || d > MAX_JSON_LD_PRICE) return 0L
+    return d.toLong()
+}
+
 /**
  * schema.org の Offer.availability (JSON-LD) を Product.stockCount に変換する純粋関数。
  *

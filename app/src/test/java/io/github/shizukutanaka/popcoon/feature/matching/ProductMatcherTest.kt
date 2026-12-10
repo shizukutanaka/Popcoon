@@ -240,6 +240,14 @@ class ProductMatcherTest : StringSpec({
         ProductMatcher.extractQuantity("コカコーラ 500ml 24本") shouldBe 24
     }
 
+    "個数抽出: Int 範囲外の数字は例外でなく数量なし (タイトル1件で検索全体を落とさない)" {
+        // タイトルは出品者が書く外部データ。JAN 等の10桁以上の数字+助数詞で
+        // toInt() が NumberFormatException を投げていた (P-13)。
+        ProductMatcher.extractQuantity("まとめ買い 9999999999個") shouldBe null
+        ProductMatcher.extractQuantity("4901234567890個セット") shouldBe null
+        ProductMatcher.extractQuantity("2個セット 合計9999999999個") shouldBe 2
+    }
+
     "属性が片方しか取れない場合はペナルティなし (保守的中立)" {
         // 黒 (漢字1文字) は誤爆リスクのため抽出対象外 → null → ペナルティなしで高信頼マッチ維持
         val a = product("A1", "ソニー WH-1000XM5 ブラック")

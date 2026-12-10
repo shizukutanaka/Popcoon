@@ -143,8 +143,9 @@ class FallbackScraper {
             ?: extractJsonNumber(json, "price")
             ?: extractJsonString(json, "lowPrice")
             ?: extractJsonNumber(json, "lowPrice")
-            ?: "0"
-        val price = priceStr.replace(",", "").toDoubleOrNull()?.toLong() ?: 0L
+        // 変換は parseJsonLdPrice (JsonLdStock.kt) へ集約: 負数・巨大数を素通しすると
+        // 負の価格や totalPrice のオーバーフローとして Product に入る (詳細は同関数の KDoc)。
+        val price = parseJsonLdPrice(priceStr)
         // image は単一文字列・文字列配列のいずれもあり得る (Amazon/楽天は配列が多い)。
         // 配列フォールバックが無いと配列形式の商品でサムネイルが表示されない。
         val image = extractJsonString(json, "image")

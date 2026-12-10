@@ -67,6 +67,16 @@ class DarkPatternTextDetectorTest : StringSpec({
             DarkPatternTextDetector.Severity.MEDIUM
     }
 
+    "SCARCITY: 桁あふれする点数は例外でなく MEDIUM (タイトル1件で詳細画面を落とさない)" {
+        // toInt() は10桁以上で NumberFormatException。巨大数は「少数ではない」側に倒す。
+        sev("残り99999999999999999999点", DarkPatternTextDetector.Category.SCARCITY) shouldBe
+            DarkPatternTextDetector.Severity.MEDIUM
+        sev("残り４９０１２３４５６７８９０点", DarkPatternTextDetector.Category.SCARCITY) shouldBe
+            DarkPatternTextDetector.Severity.MEDIUM
+        sev("only 99999999999999999999 left", DarkPatternTextDetector.Category.SCARCITY) shouldBe
+            DarkPatternTextDetector.Severity.MEDIUM
+    }
+
     "SCARCITY: 在庫わずかは HIGH" {
         sev("在庫わずか！お早めに", DarkPatternTextDetector.Category.SCARCITY) shouldBe
             DarkPatternTextDetector.Severity.HIGH

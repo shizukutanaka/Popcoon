@@ -117,11 +117,14 @@ object DarkPatternTextDetector {
         return null
     }
 
-    // 数字 → Int は kotlin の toInt() で十分: Character.digit ベースで全角数字 (３) も解釈する
-    // (Python int() と同等)。取りこぼしの真因は regex の \d が ASCII 専用だった点で、(?U) で解消済み。
+    // 数字の解釈は toIntOrNull + 上限クランプ: Character.digit ベースで全角数字 (３) も
+    // 解釈できる点は toInt() と同じだが、toInt() は10桁以上で NumberFormatException を
+    // 投げる (Python int() の任意精度とは非対称)。タイトルは外部データで、桁あふれする
+    // 「残り…点」が1件あるだけで詳細画面全体が落ちるため、解釈不能な巨大数は
+    // 「少数ではない」側 (Int.MAX_VALUE → MEDIUM) に倒す (Python 参照と同じ結論)。
     private fun detectScarcity(text: String, stockCount: Int?): Signal? {
         Regex("(?U)残り\\s*(\\d+)\\s*点").find(text)?.let { m ->
-            val n = m.groupValues[1].toInt()
+            val n = m.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE
             return Signal(
                 Category.SCARCITY, m.value,
                 if (n <= 3) Severity.HIGH else Severity.MEDIUM,
@@ -131,7 +134,7 @@ object DarkPatternTextDetector {
             return Signal(Category.SCARCITY, m.value, Severity.HIGH)
         }
         Regex("(?U)only\\s+(\\d+)\\s+left", RegexOption.IGNORE_CASE).find(text)?.let { m ->
-            val n = m.groupValues[1].toInt()
+            val n = m.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE
             return Signal(
                 Category.SCARCITY, m.value,
                 if (n <= 3) Severity.HIGH else Severity.MEDIUM,
