@@ -170,8 +170,11 @@ private data class PaItem(
     fun toProduct(): Product? {
         val title = itemInfo?.title?.displayValue ?: return null
         val listing = offers?.listings?.firstOrNull()
-        val price = listing?.price?.amount?.toLong() ?: 0L
-        val savingBasis = listing?.savingBasis?.amount?.toLong() ?: price
+        // amount (Double) は負値・NaN/Infinity・巨大値 (Long.MAX_VALUE 飽和→totalPrice
+        // オーバーフロー) が素通りし得たため、JSON-LD と同じ契約 (負・非有限・1e15超は 0) で検証。
+        val price = sanitizeApiPrice(listing?.price?.amount)
+        // savingBasis 欠落・無効値は価格不明扱いで price に倒す (従来の欠落時フォールバックと同じ)。
+        val savingBasis = listing?.savingBasis?.amount?.let(::sanitizeApiPrice)?.takeIf { it > 0 } ?: price
         return Product(
             sku = asin,
             title = title,
