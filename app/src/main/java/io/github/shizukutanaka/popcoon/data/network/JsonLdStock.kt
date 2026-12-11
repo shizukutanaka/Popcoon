@@ -107,6 +107,30 @@ internal fun parseJsonLdPrice(raw: String?): Long {
 }
 
 /**
+ * 公式 API レスポンスの価格 (Int→Long 変換済み、円) を Product の価格へ通す前に検証する純関数。
+ *
+ * JSON-LD 経路と同じ契約 (parseJsonLdPrice): 負・MAX_JSON_LD_PRICE (1e15) 超は価格不明 (0)。
+ * 公式 API も無検証の外部データであり、Rakuten/Yahoo の Int 価格は負値が素通りして
+ * Product.realPrice が負になり、ウォッチリスト経由のバックアップが入口検証 (負拒否) で
+ * 復元不能になりうる。0 は解釈不能時の既定値で、isInStock=false として無害に扱われる。
+ */
+internal fun sanitizeApiPrice(price: Long): Long =
+    if (price < 0L || price > MAX_JSON_LD_PRICE.toLong()) 0L else price
+
+/**
+ * 公式 API レスポンスの価格 (Double, 円。Amazon PA-API の Price.Amount) を検証する純関数。
+ *
+ * Double 入力は Long 版より壊れ方が広い: 負値に加え、NaN/Infinity や巨大値 (1e26) は
+ * Double→Long 変換で Long.MAX_VALUE に飽和し、Product.totalPrice の加減算が
+ * オーバーフローして負値に化ける。非有限・負・1e15 超・null は価格不明 (0)。
+ */
+internal fun sanitizeApiPrice(amount: Double?): Long {
+    val d = amount ?: return 0L
+    if (d.isNaN() || d < 0.0 || d > MAX_JSON_LD_PRICE) return 0L
+    return d.toLong()
+}
+
+/**
  * schema.org の Offer.availability (JSON-LD) を Product.stockCount に変換する純粋関数。
  *
  * ktor 非依存に独立させ、Android SDK 無しでコンパイル・実行検証できる

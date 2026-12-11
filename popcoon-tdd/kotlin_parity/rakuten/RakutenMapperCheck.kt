@@ -24,5 +24,19 @@ fun main() {
     }
     check(inStock.pointsBack == 0L) { "pointsBack intentionally still 0 (pointRate is a CI-gated follow-up)" }
 
+    // ── 価格サニタイズ (JSON-LD と同契約: 負・1e15超は価格不明 0) ─────────────
+    fun priced(p: Int) = RakutenResponse.RakutenItem(
+        itemCode = "c", itemName = "t", itemPrice = p, itemUrl = "u", shopName = "s",
+    ).toProduct()
+    check(priced(-500).realPrice == 0L) { "negative itemPrice must sanitize to 0" }
+    check(priced(-500).listPrice == 0L) { "negative itemPrice listPrice must sanitize to 0" }
+    check(priced(-1).realPrice == 0L) { "-1 must sanitize to 0" }
+    check(priced(Int.MIN_VALUE).realPrice == 0L) { "Int.MIN_VALUE must sanitize to 0" }
+    check(priced(0).realPrice == 0L) { "0 stays 0" }
+    check(priced(1980).realPrice == 1980L) { "normal price unchanged" }
+    check(priced(Int.MAX_VALUE).realPrice == Int.MAX_VALUE.toLong()) {
+        "Int.MAX_VALUE is below 1e15, must pass through"
+    }
+
     println("RAKUTEN MAPPER: all assertions passed (stockCount revived from availability)")
 }

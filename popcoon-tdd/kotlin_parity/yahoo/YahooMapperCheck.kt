@@ -46,5 +46,17 @@ fun main() {
     check(hit(true, jan = "junk").toProduct().janCode == null) { "invalid jan -> null" }
     check(hit(true).toProduct().janCode == null) { "no jan -> null" }
 
+    // ── 価格サニタイズ (JSON-LD と同契約: 負・1e15超は価格不明 0) ─────────────
+    fun priced(p: Int, defaultPrice: Int? = null) = YahooResponse.Hit(
+        code = "c", name = "t", price = p, url = "u",
+        priceLabel = defaultPrice?.let { YahooResponse.PriceLabel(defaultPrice = it) },
+    ).toProduct()
+    check(priced(-500).realPrice == 0L) { "negative price must sanitize to 0" }
+    check(priced(-500).listPrice == 0L) { "negative price listPrice must sanitize to 0" }
+    check(priced(1000, defaultPrice = -200).listPrice == 0L) {
+        "negative defaultPrice must sanitize to 0, got ${priced(1000, defaultPrice = -200).listPrice}"
+    }
+    check(priced(1980, defaultPrice = 2980).listPrice == 2980L) { "normal defaultPrice unchanged" }
+
     println("YAHOO MAPPER: all assertions passed (stockCount revived from inStock)")
 }
