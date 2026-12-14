@@ -139,6 +139,21 @@ fun main() {
     // 単一文字列 brand は string 抽出の領分
     check(extractJsonLdString("""{"brand":"Sony"}""", "brand") == "Sony") { "string brand -> Sony" }
 
+    // ── sanitizeApiPoints: PA-API LoyaltyPoints.Points の入口検証 ──────
+    // 負値は Product.totalPrice の減算を加算へ反転させるため 0。null/0/正常値は契約どおり。
+    check(sanitizeApiPoints(null) == 0L) { "points null -> 0" }
+    check(sanitizeApiPoints(-500) == 0L) { "negative points -> 0" }
+    check(sanitizeApiPoints(-1) == 0L) { "points -1 -> 0" }
+    check(sanitizeApiPoints(Int.MIN_VALUE) == 0L) { "points Int.MIN_VALUE -> 0" }
+    check(sanitizeApiPoints(0) == 0L) { "points 0 -> 0" }
+    check(sanitizeApiPoints(100) == 100L) { "points 100 -> 100" }
+    check(sanitizeApiPoints(2_000_000) == 2_000_000L) { "large positive points preserved" }
+    check(sanitizeApiPoints(Int.MAX_VALUE) == Int.MAX_VALUE.toLong()) { "points Int.MAX_VALUE -> Long" }
+    // Amazon マッパー側の利用契約 (価格上限クランプ) を実関数と同じ形で固定する。
+    check(minOf(sanitizeApiPoints(2_000_000), 1980L) == 1980L) { "points above price clamped to price" }
+    check(minOf(sanitizeApiPoints(-500), 1980L) == 0L) { "negative points collapse before price clamp" }
+    check(minOf(sanitizeApiPoints(100), 0L) == 0L) { "unknown price (0) clamps points to 0" }
+
     // ── parseJsonLdPrice: 無検証の外部データ (商品ページ) の価格変換 ──────
     // 負数・巨大数を素通しすると負の価格 / totalPrice オーバーフローになる (P-13)。
     // 価格としてあり得ない値は価格不明 (0)。通常価格の変換は従来どおり。
@@ -164,6 +179,7 @@ fun main() {
     println("ORIGIN COUNTRY: all assertions passed")
     println("GTIN/JAN: all assertions passed")
     println("AMAZON AVAILABILITY: all assertions passed")
+    println("API POINTS: all assertions passed")
     println("JSON-LD NUMBER: all assertions passed")
     println("JSON-LD ARRAY: all assertions passed")
     println("JSON-LD OBJECT: all assertions passed")

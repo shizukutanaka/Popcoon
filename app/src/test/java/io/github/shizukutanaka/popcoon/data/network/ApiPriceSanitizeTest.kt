@@ -56,6 +56,21 @@ class ApiPriceSanitizeTest : StringSpec({
         sanitizeApiPrice(1980.9) shouldBe 1980L
     }
 
+    // ── sanitizeApiPoints(Int?) ────────────────────────────────────────────
+    "Points: null と負値は 0" {
+        sanitizeApiPoints(null) shouldBe 0L
+        sanitizeApiPoints(-500) shouldBe 0L
+        sanitizeApiPoints(-1) shouldBe 0L
+        sanitizeApiPoints(Int.MIN_VALUE) shouldBe 0L
+    }
+
+    "Points: 0 と正常値は Long 化して不変" {
+        sanitizeApiPoints(0) shouldBe 0L
+        sanitizeApiPoints(100) shouldBe 100L
+        sanitizeApiPoints(2_000_000) shouldBe 2_000_000L
+        sanitizeApiPoints(Int.MAX_VALUE) shouldBe Int.MAX_VALUE.toLong()
+    }
+
     // ── マッパー適用 (Rakuten / Yahoo) ─────────────────────────────────────
     fun rakutenItem(price: Int) = RakutenResponse.RakutenItem(
         itemCode = "c", itemName = "t", itemPrice = price,

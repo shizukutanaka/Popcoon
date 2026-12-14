@@ -118,6 +118,17 @@ internal fun sanitizeApiPrice(price: Long): Long =
     if (price < 0L || price > MAX_JSON_LD_PRICE.toLong()) 0L else price
 
 /**
+ * 公式 API レスポンスのポイント (Amazon PA-API の LoyaltyPoints.Points) を検証する純関数。
+ *
+ * 契約: null → 0、負値 → 0 (ポイント不明として無害側)、0 以上はそのまま Long 化。
+ * ポイントも無検証の外部データであり、負値が素通りすると Product.totalPrice (= price - pointsBack)
+ * で減算が加算へ反転して実質価格が膨張する。逆に価格を超過したポイントは実質価格を負値化し、
+ * 最安順序を壊し得るため、利用側では価格を上限としてクランプする。
+ */
+internal fun sanitizeApiPoints(points: Int?): Long =
+    points?.takeIf { it >= 0 }?.toLong() ?: 0L
+
+/**
  * 公式 API レスポンスの価格 (Double, 円。Amazon PA-API の Price.Amount) を検証する純関数。
  *
  * Double 入力は Long 版より壊れ方が広い: 負値に加え、NaN/Infinity や巨大値 (1e26) は
