@@ -184,7 +184,9 @@ private data class PaItem(
             // LoyaltyPoints.Points が無い商品 (対象外カテゴリ・ポイント無し等) は 0。
             // 以前は resources にこのフィールドを一切要求しておらず、Amazon ポイントは
             // 全商品で恒久的に 0 表示だった (機能過不足監査で発見)。
-            pointsBack = (listing?.loyaltyPoints?.points ?: 0).toLong(),
+            // Points は無検証の外部データなので入口で検証する。負値は totalPrice の減算を
+            // 加算へ反転させ、価格超過は実質価格を負値化するため、負値は 0・上限は価格に倒す。
+            pointsBack = minOf(sanitizeApiPoints(listing?.loyaltyPoints?.points), price),
             url = detailPageUrl,
             imageUrl = images?.primary?.medium?.url,
             brand = itemInfo.byLineInfo?.brand?.displayValue,
