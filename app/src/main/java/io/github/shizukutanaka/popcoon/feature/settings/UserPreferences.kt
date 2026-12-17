@@ -17,6 +17,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * 楽天 SPU 倍率の保存上限。2026-07 改定でプログラム上限は 18.5倍。
+ * 本アプリは整数%モデルのため 18 で近似する (PointSimulator と同契約)。
+ */
+internal fun clampRakutenSpu(v: Int): Int = v.coerceIn(1, 18)
+
+/**
  * ユーザー設定の永続化。DataStore Preferences。
  * プライバシー優先: 全項目 opt-in、デフォルトは OFF。
  */
@@ -124,11 +130,11 @@ class UserPreferences @Inject constructor(
         context.dataStore.edit { it[KEY_WATCHLIST_SORT] = ordinal }
     }
 
-    /** 楽天 SPU 倍率 (1–15)。PointSimulator.UserContext.rakutenSpu に供給。 */
+    /** 楽天 SPU 倍率 (1–18)。PointSimulator.UserContext.rakutenSpu に供給。 */
     val rakutenSpu: Flow<Int> = safeData.map { it[KEY_RAKUTEN_SPU] ?: 1 }
 
     suspend fun setRakutenSpu(v: Int) {
-        context.dataStore.edit { it[KEY_RAKUTEN_SPU] = v.coerceIn(1, 15) }
+        context.dataStore.edit { it[KEY_RAKUTEN_SPU] = clampRakutenSpu(v) }
     }
 
     /** Yahoo!プレミアム会員。PointSimulator.UserContext.yahooPremium に供給。 */

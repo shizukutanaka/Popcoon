@@ -31,7 +31,7 @@ object PointSimulator {
      */
     data class UserContext(
         val rakutenDiamondMember: Boolean = false,    // 楽天ダイヤモンド会員
-        val rakutenSpu: Int = 1,                      // SPU 倍率 (1-15)
+        val rakutenSpu: Int = 1,                      // SPU 倍率 (1-18)
         val yahooPremium: Boolean = false,            // Yahoo!プレミアム
         val paypaySoftbank: Boolean = false,          // SoftBank/Y!mobile (+5%)
         val amazonPrime: Boolean = false,
