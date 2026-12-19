@@ -55,7 +55,7 @@ Android Studio での手元ビルド) で必ずコンパイル・テストを確
 | ジョブ | 内容 |
 |--------|------|
 | **android** | JDK 17 + Android SDK + Gradle キャッシュ。`detekt`（静的解析）→ `lintDebug` → `testDebugUnitTest`（kotest 200+ テスト）→ `assembleDebug` → `assembleRelease`（使い捨てキーストアで署名、R8 圧縮・リソース shrink・kotlinx.serialization/Room/Hilt/Ktor の ProGuard ルールを実パイプラインで検証。生成 APK は誰も鍵を持たないため配布不可）。失敗時はテスト/lint/detekt レポートを artifact として保存。 |
-| **python-oracle** | `popcoon-tdd` の pytest スイート（差分テストの正本、300 テスト）。ベンチマークは CI のノイズになるため無効化。 |
+| **python-oracle** | `popcoon-tdd` の pytest スイート（差分テストの正本、405 テスト）。ベンチマークは CI のノイズになるため無効化。 |
 | **parity** | Android SDK 不要。Gradle 同梱の kotlin-compiler-embeddable で純関数（customs/eco/dark-pattern/predict/buy-timing と各 EC マッパー）をコンパイル・実行し Python オラクルと照合（`popcoon-tdd/kotlin_parity/run_all.sh`）。 |
 | **backend** | Cloudflare Worker の vitest（アラート評価・PII 検査・KV ページネーション・入力検証）。 |
 

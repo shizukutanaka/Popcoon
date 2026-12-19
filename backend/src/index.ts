@@ -128,10 +128,52 @@ async function rateLimit(
 
 // ── ルート ──────────────────────────────────────────────────────────────────
 
+// Android 側の価格プロデューサ境界 (JsonLdStock.kt の MAX_JSON_LD_PRICE) と同じ上限。
+// backend の PriceRecord は Kotlin クライアントでは Long (円の整数) として復号されるため、
+// 非整数・非有限・上限超過を共有履歴へ入れると、アプリ側では価格履歴全体が decode 不能になる。
+const MAX_PRICE_RECORD_AMOUNT = 1e15;
+
+function isValidPriceAmount(value: unknown): value is number {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_PRICE_RECORD_AMOUNT;
+}
+
+/**
+ * 信頼できない JSON 値を PriceRecord の正準形へ変換する。余分なフィールドは落とし、
+ * 必須フィールドの型・値域が合わなければ null。書き込み入口と KV 読み込みの双方が
+ * 同じ関数を通ることで、保存側と読み込み側の不変条件を一致させる。
+ */
+function normalizePriceRecord(value: unknown): PriceRecord | null {
+  if (typeof value !== "object" || value === null) return null;
+  const r = value as Record<string, unknown>;
+  if (typeof r.product_key !== "string" || r.product_key.length === 0 || r.product_key.length > 200) return null;
+  if (typeof r.platform !== "string" || r.platform.length > 50) return null;
+  if (!isValidPriceAmount(r.list_price) || !isValidPriceAmount(r.real_price)) return null;
+  if (typeof r.recorded_at !== "string" || !isValidIsoUtc(r.recorded_at)) return null;
+  return {
+    product_key: r.product_key,
+    platform: r.platform,
+    list_price: r.list_price,
+    real_price: r.real_price,
+    recorded_at: r.recorded_at,
+  };
+}
+
 async function getPriceHistory(env: Env, key: string): Promise<PriceRecord[]> {
   const raw = await env.PRICE_HISTORY.get(key);
   if (!raw) return [];
-  try { return JSON.parse(raw) as PriceRecord[]; }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    // 1件の壊れたレコードで履歴全体を読めなくしない。壊れた要素だけを落とし、
+    // 旧実装が保存し得た余分なフィールドもここで正準形へ落とす。
+    return parsed
+      .map(normalizePriceRecord)
+      .filter((r): r is PriceRecord => r !== null);
+  }
   catch { return []; }
 }
 
@@ -229,16 +271,20 @@ async function handleRequest(req: Request, env: Env): Promise<Response> {
 
   // POST /v1/history  body: PriceRecord
   if (req.method === "POST" && url.pathname === "/v1/history") {
-    const body = await req.json().catch(() => null) as PriceRecord | null;
-    if (!body || !body.product_key || !body.recorded_at) {
+    const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body || typeof body.product_key !== "string" || !body.product_key ||
+        typeof body.recorded_at !== "string") {
       return bad("invalid payload");
     }
-    // 入力検証
-    if (typeof body.real_price !== "number" || body.real_price < 0) {
-      return bad("real_price must be non-negative number");
+    // 入力検証。JSON の数値は raw text の 1e999 が Infinity として parse され、
+    // 保存時に null へ化ける。また有限でも Android の Long 契約を外れる巨大値や小数は、
+    // クライアントが履歴全体を decode できなくする。円の整数かつプロデューサ境界と同じ
+    // 上限までだけを受理する。
+    if (!isValidPriceAmount(body.real_price)) {
+      return bad("real_price must be a non-negative integer within supported range");
     }
-    if (typeof body.list_price !== "number" || body.list_price < 0) {
-      return bad("list_price must be non-negative number");
+    if (!isValidPriceAmount(body.list_price)) {
+      return bad("list_price must be a non-negative integer within supported range");
     }
     if (!isValidIsoUtc(body.recorded_at)) {
       return bad("recorded_at must be ISO-8601 UTC (e.g. 2026-01-01T00:00:00Z)");
@@ -250,7 +296,12 @@ async function handleRequest(req: Request, env: Env): Promise<Response> {
       return bad("platform must be a short string");
     }
 
-    const count = await appendPriceHistory(env, body);
+    // body そのものではなく正準形だけを保存する。以前は未知フィールドもそのまま
+    // KV に残り、正当な価格フィールドに巨大な attacker-controlled フィールドを添えて
+    // 共有履歴容量を膨らませることができた。
+    const record = normalizePriceRecord(body);
+    if (!record) return bad("invalid payload");
+    const count = await appendPriceHistory(env, record);
     return json({ ok: true, count });
   }
 

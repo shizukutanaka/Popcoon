@@ -32,7 +32,7 @@ Cloudflare Workers。詳細な設計方針は `src/index.ts` 冒頭のコメン�
 3. **依存関係をインストールし、テストを通す**:
    ```bash
    npm install   # 既知の注意点は下記「依存関係の既知の問題」参照
-   npm test      # vitest — 61 テスト (下記「テスト構成」参照)
+   npm test      # vitest — 70 テスト (下記「テスト構成」参照)
    npx tsc --noEmit   # 型チェック
    ```
 

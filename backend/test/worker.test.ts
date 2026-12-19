@@ -91,6 +91,77 @@ describe("実ハンドラー: POST/GET /v1/history (実 KV 往復)", () => {
     }));
     expect(res.status).toBe(400);
   });
+
+  it("raw JSON の 1e999 は 400 で拒否し KV に残さない (Infinity→null 化けの回帰)", async () => {
+    const key = `test:nonfinite:${crypto.randomUUID()}`;
+    const res = await call(req("/v1/history", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.60" },
+      body: `{"product_key":"${key}","platform":"amazon","list_price":100,"real_price":1e999,"recorded_at":"2026-01-01T00:00:00Z"}`,
+    }));
+    expect(res.status).toBe(400);
+    expect(await env.PRICE_HISTORY.get(key)).toBeNull();
+  });
+
+  it("Android Long/プロデューサ境界を外れる価格は 400 (巨大有限値と小数)", async () => {
+    for (const [ip, price] of [["203.0.113.61", 1e300], ["203.0.113.62", 100.5]] as const) {
+      const key = `test:price-range:${crypto.randomUUID()}`;
+      const res = await call(req("/v1/history", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+        body: JSON.stringify({
+          product_key: key, platform: "amazon", list_price: 100, real_price: price,
+          recorded_at: "2026-01-01T00:00:00Z",
+        }),
+      }));
+      expect(res.status).toBe(400);
+      expect(await env.PRICE_HISTORY.get(key)).toBeNull();
+    }
+  });
+
+  it("未知フィールドは保存せず PriceRecord の正準形だけを KV に残す", async () => {
+    const key = `test:canonical:${crypto.randomUUID()}`;
+    const res = await call(req("/v1/history", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.63" },
+      body: JSON.stringify({
+        product_key: key, platform: "amazon", list_price: 100, real_price: 90,
+        recorded_at: "2026-01-01T00:00:00Z", attacker_extra: "x".repeat(20_000),
+      }),
+    }));
+    expect(res.status).toBe(200);
+    const stored = await env.PRICE_HISTORY.get(key);
+    expect(stored).not.toBeNull();
+    expect(stored).not.toContain("attacker_extra");
+    expect(stored!.length).toBeLessThan(500);
+  });
+
+  it("product_key が文字列でなければ 400", async () => {
+    const res = await call(req("/v1/history", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.64" },
+      body: JSON.stringify({
+        product_key: 123, platform: "amazon", list_price: 100, real_price: 100,
+        recorded_at: "2026-01-01T00:00:00Z",
+      }),
+    }));
+    expect(res.status).toBe(400);
+  });
+
+  it("KV 内の壊れた1要素だけを落とし、正常な履歴は読める", async () => {
+    const key = `test:corrupt-element:${crypto.randomUUID()}`;
+    await env.PRICE_HISTORY.put(key, JSON.stringify([
+      { product_key: key, platform: "amazon", list_price: 100, real_price: 90, recorded_at: "2026-01-01T00:00:00Z" },
+      { product_key: key, platform: "amazon", list_price: 100, real_price: null, recorded_at: "2026-01-02T00:00:00Z" },
+    ]));
+    const res = await call(req(`/v1/history?key=${encodeURIComponent(key)}`, {
+      headers: { "cf-connecting-ip": "203.0.113.65" },
+    }));
+    expect(res.status).toBe(200);
+    const body = await res.json() as { count: number; records: Array<{ real_price: number }> };
+    expect(body.count).toBe(1);
+    expect(body.records[0].real_price).toBe(90);
+  });
 });
 
 describe("実ハンドラー: DELETE /v1/history (admin ゲート)", () => {
