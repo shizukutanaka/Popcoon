@@ -25,6 +25,7 @@ const MAX_CONDITION_DEPTH = 10;
 
 function evaluateCondition(c: AlertCondition, current: PriceRecord, history: PriceRecord[], depth = 0): boolean {
   if (depth > MAX_CONDITION_DEPTH) return false;  // fail-closed: 深すぎるツリーは不発火扱い
+  if (c.value !== undefined && !Number.isFinite(c.value)) return false;
   switch (c.type) {
     case "price_below":
       return current.real_price <= (c.value ?? 0);
@@ -68,7 +69,7 @@ function isValidCondition(value: unknown, depth = 0): value is AlertCondition {
   if (typeof value !== "object" || value === null) return false;
   const c = value as Record<string, unknown>;
   if (typeof c.type !== "string" || !VALID_CONDITION_TYPES.has(c.type)) return false;
-  if (c.value !== undefined && typeof c.value !== "number") return false;
+  if (c.value !== undefined && (typeof c.value !== "number" || !Number.isFinite(c.value))) return false;
   if (c.children !== undefined) {
     if (!Array.isArray(c.children)) return false;
     if (!c.children.every(child => isValidCondition(child, depth + 1))) return false;
@@ -93,6 +94,20 @@ describe("AlertCondition evaluation", () => {
       expect(evaluateCondition(c, { real_price: 5000, list_price: 5000 }, [])).toBe(true);
       expect(evaluateCondition(c, { real_price: 5001, list_price: 5000 }, [])).toBe(true);
       expect(evaluateCondition(c, { real_price: 4999, list_price: 5000 }, [])).toBe(false);
+    });
+  });
+
+  describe("非有限 value の fail-closed", () => {
+    it("Infinity / -Infinity / NaN の value は発火しない", () => {
+      expect(evaluateCondition({ type: "price_below", value: Infinity }, { real_price: 100, list_price: 200 }, [])).toBe(false);
+      expect(evaluateCondition({ type: "price_above", value: -Infinity }, { real_price: 100, list_price: 200 }, [])).toBe(false);
+      expect(evaluateCondition({ type: "discount_pct", value: NaN }, { real_price: 100, list_price: 200 }, [])).toBe(false);
+    });
+
+    it("有限の 0 と負値は従来どおり評価する", () => {
+      expect(evaluateCondition({ type: "price_below", value: 0 }, { real_price: 0, list_price: 200 }, [])).toBe(true);
+      expect(evaluateCondition({ type: "price_below", value: -100 }, { real_price: 0, list_price: 200 }, [])).toBe(false);
+      expect(evaluateCondition({ type: "price_above", value: -100 }, { real_price: 0, list_price: 200 }, [])).toBe(true);
     });
   });
 
@@ -284,6 +299,22 @@ describe("isValidCondition", () => {
 
   it("value が数値以外なら拒否する", () => {
     expect(isValidCondition({ type: "price_below", value: "1000" })).toBe(false);
+  });
+
+  it("value が非有限数なら拒否する", () => {
+    expect(isValidCondition({ type: "price_below", value: Infinity })).toBe(false);
+    expect(isValidCondition({ type: "price_above", value: -Infinity })).toBe(false);
+    expect(isValidCondition({ type: "discount_pct", value: NaN })).toBe(false);
+    expect(isValidCondition({
+      type: "and",
+      children: [{ type: "price_below", value: Infinity }],
+    })).toBe(false);
+  });
+
+  it("有限の 0 と負値は従来どおり受理する", () => {
+    expect(isValidCondition({ type: "price_below", value: 0 })).toBe(true);
+    expect(isValidCondition({ type: "price_below", value: -100 })).toBe(true);
+    expect(isValidCondition({ type: "price_above", value: -100 })).toBe(true);
   });
 
   it("children が配列でなければ拒否する", () => {

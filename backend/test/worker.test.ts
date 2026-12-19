@@ -236,6 +236,19 @@ describe("実ハンドラー: POST /v1/alerts + DELETE 所有権チェック", (
     expect(res.status).toBe(400);
   });
 
+  it("raw JSON で value:1e999 の条件文字列は 400 (Infinity 常時発火の回帰)", async () => {
+    const res = await call(req("/v1/alerts", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-device-token": "dev-nonfinite",
+        "cf-connecting-ip": "203.0.113.70",
+      },
+      body: '{"product_key":"amazon:B0NONFINITE","condition":"{\"type\":\"price_below\",\"value\":1e999}"}',
+    }));
+    expect(res.status).toBe(400);
+  });
+
   it("他デバイスのアラートは削除できず、所有デバイスなら削除できる", async () => {
     const createRes = await call(req("/v1/alerts", {
       method: "POST",

@@ -500,6 +500,7 @@ function evaluateCondition(
   condition: AlertCondition, current: PriceRecord, history: PriceRecord[], depth = 0,
 ): boolean {
   if (depth > MAX_CONDITION_DEPTH) return false;  // fail-closed: 深すぎるツリーは不発火扱い
+  if (condition.value !== undefined && !Number.isFinite(condition.value)) return false;
 
   switch (condition.type) {
     case "price_below":
@@ -559,7 +560,7 @@ function isValidCondition(value: unknown, depth = 0): value is AlertCondition {
   if (typeof value !== "object" || value === null) return false;
   const c = value as Record<string, unknown>;
   if (typeof c.type !== "string" || !VALID_CONDITION_TYPES.has(c.type)) return false;
-  if (c.value !== undefined && typeof c.value !== "number") return false;
+  if (c.value !== undefined && (typeof c.value !== "number" || !Number.isFinite(c.value))) return false;
   if (c.children !== undefined) {
     if (!Array.isArray(c.children)) return false;
     if (!c.children.every(child => isValidCondition(child, depth + 1))) return false;
