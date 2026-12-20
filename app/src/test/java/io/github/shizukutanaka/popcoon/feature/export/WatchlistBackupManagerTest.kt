@@ -152,6 +152,39 @@ class WatchlistBackupManagerTest : StringSpec({
         findBackupImportProblem(entries) shouldBe "negative_price"
     }
 
+    "findBackupImportProblem は上限を超える realPrice を price_out_of_range として検出する" {
+        val entries = listOf(sample.toBackupEntry().copy(realPrice = 1_000_000_000_000_001L))
+        findBackupImportProblem(entries) shouldBe "price_out_of_range"
+    }
+
+    "findBackupImportProblem は Long.MAX_VALUE の価格を price_out_of_range として検出する" {
+        val entries = listOf(sample.toBackupEntry().copy(realPrice = Long.MAX_VALUE))
+        findBackupImportProblem(entries) shouldBe "price_out_of_range"
+    }
+
+    "findBackupImportProblem は上限ちょうどの価格を受理する" {
+        val entries = listOf(
+            sample.toBackupEntry().copy(
+                realPrice = 1_000_000_000_000_000L,
+                listPrice = 1_000_000_000_000_000L,
+                addedPrice = 1_000_000_000_000_000L,
+                targetPrice = 1_000_000_000_000_000L,
+                pendingPrice = 1_000_000_000_000_000L,
+            ),
+        )
+        findBackupImportProblem(entries).shouldBeNull()
+    }
+
+    "findBackupImportProblem は上限を超える targetPrice/pendingPrice を price_out_of_range として検出する" {
+        val base = sample.toBackupEntry()
+        findBackupImportProblem(
+            listOf(base.copy(targetPrice = 1_000_000_000_000_001L)),
+        ) shouldBe "price_out_of_range"
+        findBackupImportProblem(
+            listOf(base.copy(pendingPrice = 1_000_000_000_000_001L)),
+        ) shouldBe "price_out_of_range"
+    }
+
     "findBackupImportProblem は負の addedAt を negative_added_at として検出する" {
         val entries = listOf(sample.toBackupEntry().copy(addedAt = -1))
         findBackupImportProblem(entries) shouldBe "negative_added_at"
