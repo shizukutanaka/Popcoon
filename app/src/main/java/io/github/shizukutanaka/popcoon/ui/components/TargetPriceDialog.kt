@@ -20,6 +20,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.shizukutanaka.popcoon.R
+import io.github.shizukutanaka.popcoon.feature.watchlist.isValidTargetPriceInput
+import io.github.shizukutanaka.popcoon.feature.watchlist.parseTargetPriceInput
 import io.github.shizukutanaka.popcoon.ui.theme.Spacing
 import io.github.shizukutanaka.popcoon.ui.util.HapticFeedback
 
@@ -40,9 +42,9 @@ fun TargetPriceDialog(
 ) {
     val context = LocalContext.current
     var text by remember { mutableStateOf(currentTarget?.toString() ?: "") }
-    // 数字のみ抽出して解釈（全角・記号・カンマを許容）。
-    val parsed = text.filter { it.isDigit() }.toLongOrNull()
-    val valid = text.isBlank() || (parsed != null && parsed > 0)
+    // 数字のみ抽出して解釈（全角・記号・カンマを許容）。アプリの円価格境界外は拒否する。
+    val parsed = parseTargetPriceInput(text)
+    val valid = isValidTargetPriceInput(text)
 
     AlertDialog(
         onDismissRequest = onDismiss,

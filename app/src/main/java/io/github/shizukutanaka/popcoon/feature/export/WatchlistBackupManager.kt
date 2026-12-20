@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import io.github.shizukutanaka.popcoon.R
+import io.github.shizukutanaka.popcoon.core.MAX_SUPPORTED_PRICE_YEN
 import io.github.shizukutanaka.popcoon.core.PopcoonLogger
 import io.github.shizukutanaka.popcoon.data.db.WatchlistDao
 import io.github.shizukutanaka.popcoon.data.db.WatchlistItem
@@ -89,8 +90,9 @@ class WatchlistBackupManager @Inject constructor(
      * ファイルピッカーで選択された URI からウォッチリストを復元する。
      * 失敗 (不正な JSON、読み込み不能等) しても既存データは一切変更しない。
      *
-     * 入口検証では件数上限超過、productKey が blank のエントリ、productKey の重複、負の価格
-     * (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice)、負の addedAt を弾く。
+     * 入口検証では件数上限超過、productKey が blank のエントリ、productKey の重複、負または
+     * サポート上限超過の価格 (realPrice/listPrice/addedPrice、非 null の targetPrice/pendingPrice)、
+     * 負の addedAt を弾く。
      * 検証は全件 upsert の前に行い、失敗時は DAO に一切触れず既存データを変更しない。
      *
      * 未来の addedAt は検証では弾かず、upsert 前に復元時刻へクランプする (clampFutureAddedAt)。
@@ -183,6 +185,14 @@ internal fun findBackupImportProblem(entries: List<WatchlistBackupEntry>): Strin
                 (it.pendingPrice != null && it.pendingPrice < 0)
         }
     ) return "negative_price"
+    if (entries.any {
+            it.realPrice > MAX_SUPPORTED_PRICE_YEN ||
+                it.listPrice > MAX_SUPPORTED_PRICE_YEN ||
+                it.addedPrice > MAX_SUPPORTED_PRICE_YEN ||
+                (it.targetPrice != null && it.targetPrice > MAX_SUPPORTED_PRICE_YEN) ||
+                (it.pendingPrice != null && it.pendingPrice > MAX_SUPPORTED_PRICE_YEN)
+        }
+    ) return "price_out_of_range"
     if (entries.any { it.addedAt < 0 }) return "negative_added_at"
     return null
 }
