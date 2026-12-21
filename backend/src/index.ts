@@ -177,6 +177,25 @@ async function getPriceHistory(env: Env, key: string): Promise<PriceRecord[]> {
   catch { return []; }
 }
 
+const DEFAULT_HISTORY_LIMIT = 365;
+
+/**
+ * MAX_HISTORY_PER_PRODUCT を解釈する。正の整数として厳密に解釈できる場合だけ
+ * その値を使い、それ以外は既定値 365 へ倒す。
+ *
+ * 有効なのは ASCII 数字だけで構成され、1 以上 Number.MAX_SAFE_INTEGER 以下に
+ * 変換できる文字列。未設定・空・空白/符号付き・非数値・小数・0・負数・
+ * 安全整数でない巨大数は無効。parseInt へ直接倒すと "abc" が NaN になり
+ * slice(0, NaN) = [] で履歴全消し、"10x" が 10 へ黙って化けるため、
+ * ここでは部分解釈も無効として扱う。
+ */
+function parseHistoryLimit(raw: string | undefined): number {
+  if (raw === undefined || !/^\d+$/.test(raw)) return DEFAULT_HISTORY_LIMIT;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value <= 0) return DEFAULT_HISTORY_LIMIT;
+  return value;
+}
+
 async function appendPriceHistory(
   env: Env, record: PriceRecord,
 ): Promise<number> {
@@ -189,7 +208,7 @@ async function appendPriceHistory(
 
   // 新しい順にソートして上限で切る
   filtered.sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
-  const limit = parseInt(env.MAX_HISTORY_PER_PRODUCT || "365", 10);
+  const limit = parseHistoryLimit(env.MAX_HISTORY_PER_PRODUCT);
   const trimmed = filtered.slice(0, limit);
 
   await env.PRICE_HISTORY.put(key, JSON.stringify(trimmed));
