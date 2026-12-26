@@ -181,11 +181,11 @@ def _optimize_price_bounds(op: str, children: list) -> list:
             result.append(ch)
 
     if op == "AND":
-        # 矛盾: below_max < above_min
+        # 矛盾: below_min < above_max
         if below_bounds and above_bounds:
-            max_below = max(v for v, _ in below_bounds)
-            min_above = min(v for v, _ in above_bounds)
-            if max_below < min_above:
+            min_below = min(v for v, _ in below_bounds)
+            max_above = max(v for v, _ in above_bounds)
+            if min_below < max_above:
                 return [ConstantCondition(False)]
         # 吸収: 最小のbelow (厳しい)、最大のabove (厳しい)
         if below_bounds:
