@@ -50,8 +50,8 @@ MUTATIONS = [
      "補完ペアの結果を反転"),
 
     ("OPT08_bounds_contradiction_off",
-     r"            if max_below < min_above:\n                return \[ConstantCondition\(False\)\]",
-     r"            if max_below > min_above:  # bug: 不等号反転\n                return [ConstantCondition(False)]",
+     r"            if min_below < max_above:\n                return \[ConstantCondition\(False\)\]",
+     r"            if min_below > max_above:  # bug: 不等号反転\n                return [ConstantCondition(False)]",
      "PRICE境界矛盾の不等号を反転"),
 
     ("OPT09_and_keeps_looser_below",

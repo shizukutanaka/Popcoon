@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, '/home/claude/popcoon-tdd')
 
 import pytest
+from hypothesis import example, given, strategies as st, settings, HealthCheck
 from popcoon_core import AlertCondition, Platform, Product, eval_condition
 from alert_optimizer import (
     optimize,
@@ -93,6 +94,109 @@ class TestOptimizerContradictionDetection:
         ])
         result = optimize(cond)
         assert always_false(result.condition)
+
+    def test_and_with_multiple_price_below_and_contradicting_price_above_is_false(self):
+        cond = AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 100),
+            _leaf("PRICE_BELOW", 200),
+            _leaf("PRICE_ABOVE", 150),
+        ])
+        first = optimize(cond)
+        assert always_false(first.condition)
+        second = optimize(first.condition)
+        assert second.condition == first.condition
+        assert second.changed is False
+
+    def test_and_with_price_below_and_multiple_contradicting_price_above_is_false(self):
+        cond = AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 150),
+            _leaf("PRICE_ABOVE", 100),
+            _leaf("PRICE_ABOVE", 200),
+        ])
+        first = optimize(cond)
+        assert always_false(first.condition)
+        second = optimize(first.condition)
+        assert second.condition == first.condition
+        assert second.changed is False
+
+    def test_and_with_hypothesis_minimal_counterexample_is_idempotent(self):
+        flat_cond = AlertCondition(op="AND", children=[
+            _leaf("PRICE_ABOVE", 101),
+            _leaf("PRICE_BELOW", 101),
+            _leaf("PRICE_BELOW", 100),
+        ])
+        flat_first = optimize(flat_cond)
+        assert always_false(flat_first.condition)
+        assert optimize(flat_first.condition).condition == flat_first.condition
+
+        stateful_cond = AlertCondition(op="AND", children=[
+            AlertCondition(op="AND", children=[
+                AlertCondition(op="OR", children=[
+                    AlertCondition(op="NOT", children=[
+                        AlertCondition(op="OR", children=[
+                            _leaf("PRICE_BELOW", 1000),
+                            _leaf("PRICE_ABOVE", 1000),
+                        ]),
+                    ]),
+                    _leaf("PRICE_ABOVE", 101),
+                ]),
+                _leaf("PRICE_BELOW", 101),
+            ]),
+            _leaf("PRICE_BELOW", 100),
+        ])
+        first = optimize(stateful_cond)
+        assert always_false(first.condition)
+        second = optimize(first.condition)
+        assert second.condition == first.condition
+        assert second.changed is False
+
+    def test_nested_multi_bound_contradiction_collapses_on_first_pass(self):
+        contradiction = AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 100),
+            _leaf("PRICE_BELOW", 200),
+            _leaf("PRICE_ABOVE", 150),
+        ])
+        fallback = _leaf("FREE_SHIPPING", True)
+
+        or_first = optimize(AlertCondition(op="OR", children=[contradiction, fallback]))
+        assert or_first.condition == fallback
+        assert optimize(or_first.condition).condition == or_first.condition
+
+        not_first = optimize(AlertCondition(op="NOT", children=[contradiction]))
+        assert always_true(not_first.condition)
+        assert optimize(not_first.condition).condition == not_first.condition
+
+    def test_and_with_multiple_satisfiable_price_bounds_keeps_strictest(self):
+        exact_cond = AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 100),
+            _leaf("PRICE_BELOW", 200),
+            _leaf("PRICE_ABOVE", 100),
+            _leaf("PRICE_ABOVE", 50),
+        ])
+        exact_first = optimize(exact_cond)
+        assert not always_false(exact_first.condition)
+        assert exact_first.condition == AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 100),
+            _leaf("PRICE_ABOVE", 100),
+        ])
+        exact_second = optimize(exact_first.condition)
+        assert exact_second.condition == exact_first.condition
+        assert exact_second.changed is False
+
+        range_cond = AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 300),
+            _leaf("PRICE_BELOW", 500),
+            _leaf("PRICE_ABOVE", 100),
+            _leaf("PRICE_ABOVE", 200),
+        ])
+        range_first = optimize(range_cond)
+        assert range_first.condition == AlertCondition(op="AND", children=[
+            _leaf("PRICE_BELOW", 300),
+            _leaf("PRICE_ABOVE", 200),
+        ])
+        range_second = optimize(range_first.condition)
+        assert range_second.condition == range_first.condition
+        assert range_second.changed is False
 
 
 class TestOptimizerRedundancyAbsorption:
@@ -289,7 +393,29 @@ class TestOptimizerSemanticEquivalence:
     """プロパティ: ランダム条件ツリーで最適化前後の評価結果が全商品で一致"""
 
     import random as _random
-    from hypothesis import given, strategies as st, settings, HealthCheck
+
+    _leaf_strategy = st.one_of(
+        st.builds(AlertCondition, op=st.just("PRICE_BELOW"), children=st.just([]),
+                  value=st.sampled_from([0, 100, 101, 150, 200, 1000])),
+        st.builds(AlertCondition, op=st.just("PRICE_ABOVE"), children=st.just([]),
+                  value=st.sampled_from([0, 100, 101, 150, 200, 1000])),
+        st.builds(AlertCondition, op=st.just("FREE_SHIPPING"), children=st.just([]),
+                  value=st.booleans()),
+        st.builds(AlertCondition, op=st.just("TRUST_AT_LEAST"), children=st.just([]),
+                  value=st.sampled_from([0, 50, 70, 100])),
+    )
+    _tree_strategy = st.recursive(
+        _leaf_strategy,
+        lambda children: st.one_of(
+            st.builds(AlertCondition, op=st.just("AND"),
+                      children=st.lists(children, min_size=0, max_size=4), value=st.none()),
+            st.builds(AlertCondition, op=st.just("OR"),
+                      children=st.lists(children, min_size=0, max_size=4), value=st.none()),
+            st.builds(AlertCondition, op=st.just("NOT"),
+                      children=st.lists(children, min_size=1, max_size=1), value=st.none()),
+        ),
+        max_leaves=15,
+    )
 
     @staticmethod
     def _random_cond(rng, depth=0):
@@ -343,3 +469,20 @@ class TestOptimizerSemanticEquivalence:
                 if original_result != optimized_result:
                     mismatches.append((cond, optimized, p, original_result, optimized_result))
         assert not mismatches, f"{len(mismatches)}件の評価不一致: 最初={mismatches[0]}"
+
+    @given(cond=_tree_strategy)
+    @example(cond=AlertCondition(op="AND", children=[
+        AlertCondition(op="PRICE_BELOW", value=100),
+        AlertCondition(op="PRICE_BELOW", value=200),
+        AlertCondition(op="PRICE_ABOVE", value=150),
+    ]))
+    @settings(
+        max_examples=100,
+        deadline=None,
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.differing_executors],
+    )
+    def test_property_idempotency(self, cond):
+        first = optimize(cond)
+        second = optimize(first.condition)
+        assert second.condition == first.condition
+        assert second.changed is False
